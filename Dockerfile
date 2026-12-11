@@ -32,8 +32,12 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM alpine:${ALPINE_VERSION}
 
+# The uid the server runs as, e.g. to match ownership of a bind-mounted
+# /data on the host: docker build --build-arg CROSSME_UID=1000 ...
+ARG CROSSME_UID=10001
+
 RUN apk add --no-cache ca-certificates tzdata \
- && adduser -S -D -H -u 10001 crossme \
+ && adduser -S -D -H -u "${CROSSME_UID}" crossme \
  && mkdir -p /data \
  && chown crossme /data
 
