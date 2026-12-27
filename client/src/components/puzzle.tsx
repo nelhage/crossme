@@ -234,7 +234,8 @@ export class PuzzleComponent extends React.Component<PuzzleProps, PuzzleState> {
   }
 
   // The clue bar's arrows behave like shift-tab / tab: they jump to
-  // the next word that still has a blank, not merely the next clue.
+  // the next word that still has a blank, or, once the grid is full,
+  // simply to the next clue.
   prevClue() {
     this.updateGame((game) => Crossword.nextBlank(game, true));
   }

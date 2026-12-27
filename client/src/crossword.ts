@@ -600,20 +600,23 @@ function nextClue(
 // `reverse`, the previous) clue that still has one, walking clues in
 // puzzle order: through the rest of the current direction's clues,
 // then the other direction's, wrapping around. Fully-filled words are
-// skipped. This is what Tab / Shift-Tab do.
+// skipped, unless every word is filled, in which case this steps to
+// the start of the adjacent clue. This is what Tab / Shift-Tab and the
+// clue bar's arrows do.
 export function nextBlank(g: Game, reverse?: boolean): GameUpdate {
-  return nextClue(
+  const blank = nextClue(
     g,
     (direction, clue) => {
       const start = g.by_clue[clue.number];
       const { dr, dc } = directionToDelta(direction);
-      const found = nextBlankInWord(g, start, dr, dc);
-      if (found) {
-        return { ...found, direction };
-      }
+      return nextBlankInWord(g, start, dr, dc) ?? undefined;
     },
     reverse
   );
+  if (blank.cursor) {
+    return blank;
+  }
+  return nextClue(g, (_, clue) => g.by_clue[clue.number], reverse);
 }
 
 export function keypress(g: Game, text: string): GameUpdate {

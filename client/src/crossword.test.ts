@@ -567,6 +567,52 @@ A B C D E
   });
 });
 
+describe("nextBlank in a full grid", () => {
+  // The E is wrong: a full grid need not be a solved one.
+  const full = `
+# A>B C #
+D E(X) F G H
+I J # K L
+M N O P Q
+# R S T #
+`;
+
+  it("cycles through every clue in order, in both directions", () => {
+    const start = parseGame(full);
+    const label = (g: Crossword.Game) => {
+      const sq = Crossword.selectedSquare(g);
+      const down = g.cursor.direction === Types.Direction.DOWN;
+      expect(g.by_clue[down ? sq.clueDown : sq.clueAcross]).toEqual({
+        row: g.cursor.row,
+        column: g.cursor.column,
+      });
+      return down ? `${sq.clueDown}D` : `${sq.clueAcross}A`;
+    };
+    const clues = [
+      ...start.puzzle.across_clues.map((c) => `${c.number}A`),
+      ...start.puzzle.down_clues.map((c) => `${c.number}D`),
+    ];
+    const walk = (reverse: boolean) => {
+      const seen = [];
+      let g = start;
+      for (let i = 0; i <= clues.length; i++) {
+        seen.push(label(g));
+        g = Crossword.withUpdate(g, Crossword.nextBlank(g, reverse));
+      }
+      return seen;
+    };
+
+    expect(walk(false)).toEqual([...clues, clues[0]]);
+    expect(walk(true)).toEqual([clues[0], ...[...clues].reverse()]);
+  });
+
+  it("typing the last letter leaves the cursor on its square", () => {
+    const g = parseGame(full.replace("T #", ".>#").replace("A>", "A "));
+    const after = Crossword.withUpdate(g, Crossword.keypress(g, "T"));
+    expect(after.cursor).toMatchObject({ row: 4, column: 3 });
+  });
+});
+
 // A 4x4 barred grid with no blocks:
 //
 //   . . | . .
