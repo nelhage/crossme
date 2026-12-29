@@ -267,17 +267,14 @@ export class PuzzleComponent extends React.Component<PuzzleProps, PuzzleState> {
     return this.state.game.cursor.direction;
   }
 
-  selectedClue(): Types.Clue {
+  // Undefined if the selected square isn't part of any word.
+  selectedClue(): Types.Clue | undefined {
     const clues =
       this.direction() === Types.Direction.DOWN
         ? this.props.puzzle.down_clues
         : this.props.puzzle.across_clues;
     const num = this.selectedClueNumber();
-    const clue = clues.find((c) => c.number === num);
-    if (clue) {
-      return clue;
-    }
-    throw new Error("illegal clue");
+    return clues.find((c) => c.number === num);
   }
 
   reconnect() {

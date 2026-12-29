@@ -3,6 +3,7 @@ import { render } from "@testing-library/react";
 
 import ThePuzzle from "../puzzle";
 import * as Crossword from "../crossword";
+import type * as Types from "../types";
 import { ClientContext, type CrossMeClient } from "../rpc";
 import { PuzzleComponent } from "./puzzle";
 
@@ -19,12 +20,15 @@ function fakeClient(updateFill: CrossMeClient["updateFill"]): CrossMeClient {
   } as unknown as CrossMeClient;
 }
 
-function renderPuzzle(updateFill: CrossMeClient["updateFill"]) {
+function renderPuzzle(
+  updateFill: CrossMeClient["updateFill"],
+  thePuzzle: Types.Puzzle = ThePuzzle
+) {
   const ref = React.createRef<PuzzleComponent>();
   render(
     <StrictMode>
       <ClientContext.Provider value={fakeClient(updateFill)}>
-        <PuzzleComponent ref={ref} puzzle={ThePuzzle} gameId="game-1" />
+        <PuzzleComponent ref={ref} puzzle={thePuzzle} gameId="game-1" />
       </ClientContext.Provider>
     </StrictMode>
   );
@@ -96,4 +100,33 @@ it("leaves keystrokes aimed at a text box alone", () => {
   input.remove();
 
   expect(updateFill).not.toHaveBeenCalled();
+});
+
+it("survives selecting a square that isn't part of any word", () => {
+  const updateFill = vi.fn().mockResolvedValue({});
+  const letter = { black: false, fill: "A" } as const;
+  const puzzle = renderPuzzle(
+    updateFill as unknown as CrossMeClient["updateFill"],
+    {
+      ...ThePuzzle,
+      width: 4,
+      height: 1,
+      squares: [
+        { ...letter, number: 1, clueAcross: 1, clueDown: 0 },
+        { ...letter, clueAcross: 1, clueDown: 0 },
+        { black: true },
+        { ...letter, circled: true, clueAcross: 0, clueDown: 0 },
+      ],
+      across_clues: [{ number: 1, text: "Lava type" }],
+      down_clues: [],
+    }
+  );
+  expect(document.querySelector("#theclue")).toHaveTextContent("Lava type");
+
+  act(() => {
+    puzzle.onClickCell({ row: 0, column: 3 });
+  });
+
+  expect(document.querySelector("#theclue")).toHaveTextContent("(no clue)");
+  expect(document.querySelector(".cell.selected")).toHaveClass("circled");
 });
