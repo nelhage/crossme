@@ -73,6 +73,7 @@ export function newGame(puzzle: Types.Puzzle, nodeID?: string): Game {
 
   const idx = puzzle.squares.findIndex((el) => !el.black);
   const { row, column } = unpackIndex(puzzle, idx);
+  const first = puzzle.squares[idx];
 
   return {
     by_clue,
@@ -80,7 +81,7 @@ export function newGame(puzzle: Types.Puzzle, nodeID?: string): Game {
     cursor: {
       row,
       column,
-      direction: Types.Direction.ACROSS,
+      direction: clueDirection(first, Types.Direction.ACROSS),
       pencil: false,
     },
     nextError: idx,
@@ -118,9 +119,7 @@ export function withCursor(
   if (cell.black) {
     throw new Error("Attempted to select black square!");
   }
-  if (!hasClue(cell, newCursor.direction)) {
-    newCursor.direction = otherDirection(newCursor.direction);
-  }
+  newCursor.direction = clueDirection(cell, newCursor.direction);
 
   return {
     ...g,
@@ -290,6 +289,17 @@ export function hasClue(cell: Types.LetterCell, dir: Types.Direction): boolean {
   }
 
   throw new Error(`Illegal direction: ${dir}`);
+}
+
+// The direction the cursor should take on `cell`, given the one we'd
+// prefer: the other direction if only that one has a clue. A square
+// that isn't part of any word has neither, and keeps the preference.
+function clueDirection(
+  cell: Types.Cell,
+  preferred: Types.Direction
+): Types.Direction {
+  const other = otherDirection(preferred);
+  return !clueIn(cell, preferred) && clueIn(cell, other) ? other : preferred;
 }
 
 export function swapDirection(g: Game): GameUpdate {
@@ -530,60 +540,47 @@ function nextClue(
   reverse?: boolean
 ): GameUpdate {
   const direction = g.cursor.direction;
-  const firstClue =
-    direction === Types.Direction.DOWN
-      ? selectedSquare(g).clueDown
-      : selectedSquare(g).clueAcross;
+  const firstClue = clueIn(selectedSquare(g), direction);
   const clues = cluesForDirection(g, direction);
   const otherClues = cluesForDirection(g, otherDirection(direction));
   const activeIndex = clues.findIndex((c) => c.number === firstClue);
+  // The indices of the clues on either side of the cursor. A square
+  // that isn't part of any word has no clue of its own, so there we use
+  // its place among the starts of the words around it.
+  let prev = activeIndex - 1;
+  let next = activeIndex + 1;
   if (activeIndex < 0) {
-    throw new Error(`no such clue: ${firstClue}-${direction}`);
+    const here = packIndex(g.puzzle, g.cursor);
+    next = clues.filter(
+      (c) => packIndex(g.puzzle, g.by_clue[c.number]) < here
+    ).length;
+    prev = next - 1;
   }
 
+  const other: clueSearch = {
+    direction: otherDirection(direction),
+    clues: otherClues,
+    fromIndex: reverse ? otherClues.length - 1 : 0,
+    toIndex: reverse ? 0 : otherClues.length - 1,
+  };
+  const last = clues.length - 1;
   const search: clueSearch[] = [];
   if (reverse) {
-    if (activeIndex > 0) {
-      search.push({
-        direction,
-        clues,
-        fromIndex: activeIndex - 1,
-        toIndex: 0,
-      });
+    if (prev >= 0) {
+      search.push({ direction, clues, fromIndex: prev, toIndex: 0 });
     }
-    search.push({
-      direction: otherDirection(direction),
-      clues: otherClues,
-      fromIndex: otherClues.length - 1,
-      toIndex: 0,
-    });
-    search.push({
-      direction,
-      clues,
-      fromIndex: clues.length - 1,
-      toIndex: activeIndex,
-    });
+    search.push(other);
+    if (prev < last) {
+      search.push({ direction, clues, fromIndex: last, toIndex: prev + 1 });
+    }
   } else {
-    if (activeIndex < clues.length - 1) {
-      search.push({
-        direction,
-        clues,
-        fromIndex: activeIndex + 1,
-        toIndex: clues.length - 1,
-      });
+    if (next <= last) {
+      search.push({ direction, clues, fromIndex: next, toIndex: last });
     }
-    search.push({
-      direction: otherDirection(direction),
-      clues: otherClues,
-      fromIndex: 0,
-      toIndex: otherClues.length - 1,
-    });
-    search.push({
-      direction,
-      clues,
-      fromIndex: 0,
-      toIndex: activeIndex,
-    });
+    search.push(other);
+    if (next > 0) {
+      search.push({ direction, clues, fromIndex: 0, toIndex: next - 1 });
+    }
   }
 
   for (let i = 0; i < search.length; i++) {
@@ -703,22 +700,18 @@ function eachTarget(
     fill?: Readonly<Types.FillState>
   ) => void
 ): void {
-  if (target === Target.SQUARE) {
+  const active = selectedSquare(g);
+  const clue = clueIn(active, g.cursor.direction);
+  // A square with no clue is a word by itself.
+  if (target === Target.SQUARE || (target === Target.WORD && !clue)) {
     const fill = fillAt(g, g.cursor);
-    cb(packIndex(g.puzzle, g.cursor), selectedSquare(g), fill);
+    cb(packIndex(g.puzzle, g.cursor), active, fill);
     return;
   }
-  const active = selectedSquare(g);
   const want: (sq: Types.LetterCell) => boolean =
     target === Target.PUZZLE
       ? () => true
-      : (sq) => {
-          if (g.cursor.direction === Types.Direction.ACROSS) {
-            return sq.clueAcross === active.clueAcross;
-          } else {
-            return sq.clueDown === active.clueDown;
-          }
-        };
+      : (sq) => clueIn(sq, g.cursor.direction) === clue;
   g.puzzle.squares.forEach((sq, i) => {
     if (sq.black || !want(sq)) {
       return;

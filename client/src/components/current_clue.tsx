@@ -1,7 +1,8 @@
 import { Clue, Direction } from "../types";
 
 export interface CurrentClueProps {
-  clue: Clue;
+  // Undefined when the selected square isn't part of any word.
+  clue?: Clue;
   direction: Direction;
   onPrev: () => void;
   onNext: () => void;
@@ -25,11 +26,13 @@ export const CurrentClue = ({
       &lsaquo;
     </button>
     <span className="body" title="Switch direction" onClick={onToggle}>
-      <span className="badge bg-secondary">
-        <span className="number">{clue.number}</span>
-        <span className="direction"> {direction}</span>
-      </span>
-      <span className="text">{clue.text}</span>
+      {clue && (
+        <span className="badge bg-secondary">
+          <span className="number">{clue.number}</span>
+          <span className="direction"> {direction}</span>
+        </span>
+      )}
+      <span className="text">{clue ? clue.text : "(no clue)"}</span>
     </span>
     <button
       type="button"

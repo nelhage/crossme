@@ -852,3 +852,72 @@ describe("applying remote updates", () => {
     expect(fill?.checked).toBeUndefined();
   });
 });
+
+// Some puzzles have a decorative square walled off from every word, so
+// it has neither an across nor a down clue.
+describe("a square with no clue", () => {
+  const at = { row: 2, column: 2 };
+  const isolated = (template: string) => {
+    const g = parseGame(template);
+    return Crossword.withUpdate(g, Crossword.selectSquare(g, at));
+  };
+  const EMPTY = `
+.>. . . .
+. # # # .
+. # . # .
+. # # # .
+. . . . .
+`;
+
+  it("can be selected, keeping the cursor's direction", () => {
+    const g = isolated(EMPTY);
+    expect(g.cursor).toMatchObject({ ...at, direction: "across" });
+    const down = parseGame(EMPTY.replace(">", "v"));
+    expect(
+      Crossword.withUpdate(down, Crossword.selectSquare(down, at)).cursor
+    ).toMatchObject({ ...at, direction: "down" });
+  });
+
+  it("steps to the neighboring clues", () => {
+    const g = isolated(EMPTY);
+    // 1-Across starts before the square, and 3-Across after it.
+    expect(Crossword.nextBlank(g).cursor).toEqual({
+      row: 4,
+      column: 0,
+      direction: "across",
+    });
+    expect(Crossword.nextBlank(g, true).cursor).toEqual({
+      row: 0,
+      column: 0,
+      direction: "across",
+    });
+  });
+
+  it("can be typed into and deleted from", () => {
+    let g = isolated(EMPTY);
+    g = Crossword.withUpdate(g, Crossword.keypress(g, "Q"));
+    expect(Crossword.fillAt(g, at)?.fill).toEqual("Q");
+    expect(g.cursor).toMatchObject({ row: 4, column: 0 });
+
+    g = Crossword.withUpdate(g, Crossword.selectSquare(g, at));
+    g = Crossword.withUpdate(g, Crossword.deleteKey(g));
+    expect(Crossword.fillAt(g, at)?.fill).toEqual("");
+    expect(g.cursor).toMatchObject(at);
+    g = Crossword.withUpdate(g, Crossword.deleteKey(g));
+    expect(g.cursor).toMatchObject({ row: 0, column: 4 });
+  });
+
+  it("is a word by itself when revealing", () => {
+    const g = isolated(EMPTY);
+    const update = Crossword.revealAnswers(g, Crossword.Target.WORD);
+    expect(update.fill?.cells.map((c) => c.index)).toEqual([12]);
+  });
+
+  it("starts in the down direction if the first square has only that", () => {
+    const { puzzle } = parseGame(`
+. # .v
+. . .
+`);
+    expect(Crossword.newGame(puzzle).cursor.direction).toEqual("down");
+  });
+});
